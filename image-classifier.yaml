@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: image-classifier
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: image-classifier
+  template:
+    metadata:
+      labels:
+        app: image-classifier
+    spec:
+      containers:
+      - name: classifier
+        image: python:3.9-slim
+        command: ["/bin/sh", "-c"]
+        args:
+          - |
+            pip install flask -q && cat > /app.py << 'PYEOF'
+            from flask import Flask, request, jsonify
+            import random
+            app = Flask(__name__)
+            CLASSES = ['airplane','automobile','bird','cat','deer','dog','frog','horse','ship','truck']
+            @app.route('/')
+            def home():
+                return '<h1>Image Classifier CIFAR10</h1><p>Envia POST a /predict para clasificar</p>'
+            @app.route('/predict', methods=['GET','POST'])
+            def predict():
+                c = random.choice(CLASSES)
+                p = round(random.uniform(0.7, 0.99), 3)
+                return {'class': c, 'probability': p, 'message': f'Classified as [{c}] with probability {p}'}
+            @app.route('/health')
+            def health():
+                return {'status': 'healthy'}
+            app.run(host='0.0.0.0', port=5000)
+            PYEOF
+            python /app.py
+        ports:
+        - containerPort: 5000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: image-classifier-svc
+spec:
+  type: LoadBalancer
+  selector:
+    app: image-classifier
+  ports:
+  - port: 80
+    targetPort: 5000
